@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Readitude AI PRO - 프리미엄 통합 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700;900&display=swap');
+        :root {
+            --main-color: #5bb3ac;
+            --main-dark: #4a9690;
+            --light-bg: #f0f9f8;
+            --text-dark: #1e293b;
+        }
+        body { font-family: 'Pretendard', sans-serif; background-color: #f8fafc; color: var(--text-dark); }
+        .tab-btn { padding: 12px 20px; font-weight: 700; transition: all 0.2s; border-bottom: 3px solid transparent; color: #94a3b8; }
+        .tab-btn.active { color: var(--main-color); border-bottom-color: var(--main-color); }
+        .card { background: white; border-radius: 1.5rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border: 1px solid #e2e8f0; }
+        
+        .report-page { width: 210mm; min-height: 297mm; padding: 30px; margin: 0 auto 30px; background: white; box-shadow: 0 10px 30px rgba(0,0,0,0.1); position: relative; box-sizing: border-box; }
+        .report-header { background: var(--main-color); color: white; padding: 40px; border-radius: 1rem; display: flex; justify-content: space-between; align-items: flex-end; }
+        .section-title { font-size: 1.25rem; font-weight: 900; color: var(--main-color); border-left: 5px solid var(--main-color); padding-left: 12px; margin: 35px 0 15px; display: flex; align-items: center; }
+        
+        .score-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .score-table th { background: var(--light-bg); border: 1px solid #e2e8f0; padding: 12px; font-weight: 700; color: var(--main-dark); }
+        .score-table td { border: 1px solid #e2e8f0; padding: 12px; text-align: center; }
+        .row-highlight { background-color: #fff9f0; font-weight: 800; color: #d35400; }
+
+        .grade-viz { display: flex; justify-content: space-between; align-items: flex-end; height: 180px; padding: 20px 40px; background: var(--light-bg); border-radius: 1rem; margin-top: 10px; }
+        .grade-bar { width: 8%; background: #cbd5e1; border-radius: 4px 4px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 5px; color: white; font-size: 0.7rem; font-weight: 900; transition: all 0.5s; }
+        .grade-bar.active { background: var(--main-color); transform: scale(1.05); box-shadow: 0 4px 12px rgba(91, 179, 172, 0.4); }
+
+        .guide-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .guide-box { background: var(--light-bg); padding: 15px; border-radius: 1rem; border: 1px solid #dbe7e6; }
+        .guide-box h4 { color: var(--main-dark); font-weight: 800; font-size: 0.9rem; margin-bottom: 8px; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; }
+        .guide-box ul { font-size: 0.75rem; color: #64748b; padding-left: 15px; list-style-type: disc; }
+        .guide-box li { margin-bottom: 4px; line-height: 1.4; }
+
+        #status-toast { position: fixed; bottom: 20px; right: 20px; z-index: 1000; display: none; padding: 12px 24px; border-radius: 12px; background: #334155; color: white; font-weight: 600; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+
+        .spinner { border: 3px solid rgba(0,0,0,0.1); border-top: 3px solid var(--main-color); border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .editable-cell { cursor: pointer; transition: background 0.2s; }
+        .editable-cell:hover { background: #fef9c3; }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+    <div id="status-toast"></div>
+
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-50 px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center gap-8">
+            <h1 class="text-xl font-black text-[#5bb3ac] tracking-tighter">Readitude <span class="text-slate-400 font-light italic">PREMIUM</span></h1>
+            <div class="flex gap-2">
+                <button onclick="switchTab('grading')" id="tab-grading" class="tab-btn active">1. 채점/판독 엔진</button>
+                <button onclick="switchTab('reports')" id="tab-reports" class="tab-btn">2. 프리미엄 리포트</button>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <input type="password" id="api-key" placeholder="Gemini API Key 입력" class="pl-4 pr-4 py-2 border-2 border-[#5bb3ac]/30 rounded-full text-sm w-64 bg-white focus:border-[#5bb3ac] outline-none shadow-sm transition-all">
+            <button id="save-excel" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2 rounded-full text-sm font-bold transition-all">엑셀 저장</button>
+        </div>
+    </nav>
+
+    <div id="view-grading" class="max-w-6xl mx-auto mt-10 px-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="space-y-6">
+            <div class="card p-6">
+                <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 italic">Master Answer Key</h3>
+                <input type="file" id="master-file" accept=".xlsx, .xls" class="hidden">
+                <button onclick="document.getElementById('master-file').click()" class="w-full py-4 border-2 border-dashed border-slate-200 rounded-2xl font-bold hover:bg-slate-50 transition-all">정답지 엑셀 등록</button>
+                <p id="master-status" class="mt-2 text-[11px] text-slate-400 text-center italic">정답지를 먼저 등록해 주세요.</p>
+            </div>
+            <div class="card p-6">
+                <h3 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 italic">OMR Image Upload</h3>
+                <input type="file" id="omr-files" multiple accept="image/*" class="hidden">
+                <div onclick="document.getElementById('omr-files').click()" class="w-full py-10 bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center cursor-pointer hover:border-[#5bb3ac]">
+                    <span class="text-3xl mb-2">📸</span>
+                    <span class="text-xs font-bold text-slate-500 text-center px-4">답안지 이미지 선택<br><span class="text-[9px] font-normal">(다중 선택 가능)</span></span>
+                </div>
+                <button id="start-btn" disabled class="w-full mt-4 bg-[#5bb3ac] text-white py-4 rounded-xl font-black shadow-lg disabled:bg-slate-200 hover:bg-[#4a9690] transition-all">AI 판독 및 채점 시작</button>
+            </div>
+            <div class="card p-6">
+                <div class="flex justify-between items-end mb-2">
+                    <span id="progress-text" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Processing Status</span>
+                    <span id="progress-percent" class="text-xl font-black text-[#5bb3ac]">0%</span>
+                </div>
+                <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden shadow-inner">
+                    <div id="progress-bar" class="bg-[#5bb3ac] h-full w-0 transition-all duration-500"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-2 card overflow-hidden flex flex-col">
+            <div class="p-4 border-b bg-slate-50/50 flex justify-between items-center">
+                <span class="font-black text-xs text-slate-500 uppercase tracking-tighter italic">Real-time Recognition Board</span>
+                <span id="total-count" class="text-[10px] font-bold bg-slate-800 text-white px-2 py-0.5 rounded">0 Students</span>
+            </div>
+            <div class="flex-1 overflow-auto max-h-[600px]">
+                <table class="w-full text-xs">
+                    <thead class="bg-white sticky top-0 shadow-sm">
+                        <tr class="text-slate-400 font-black border-b uppercase">
+                            <th class="px-6 py-4 text-left">학생 성명</th>
+                            <th class="px-6 py-4 text-left">학년/회차 (클릭 수정)</th>
+                            <th class="px-6 py-4">답안 판독 결과</th>
+                            <th class="px-6 py-4 text-right">점수</th>
+                        </tr>
+                    </thead>
+                    <tbody id="grading-results" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-reports" class="hidden max-w-7xl mx-auto mt-10 px-6 flex gap-8">
+        <div class="w-72 space-y-3">
+            <h3 class="text-[10px] font-black text-slate-400 tracking-widest uppercase italic">Student Selection</h3>
+            <div id="student-list" class="space-y-2 max-h-[750px] overflow-auto pr-2"></div>
+        </div>
+        <div id="report-viewer-container" class="flex-1">
+            <div id="report-empty-msg" class="h-[600px] flex flex-col items-center justify-center border-4 border-dashed rounded-[3rem] text-slate-300 italic bg-white/50">
+                <span class="text-6xl mb-4">📋</span>
+                학생을 선택하면 3페이지 프리미엄 리포트가 생성됩니다.
+            </div>
+            <div id="report-content" class="hidden"></div>
+        </div>
+    </div>
+
+    <script>
+        let masterKeys = {};
+        let results = [];
+        let pendingFiles = [];
+        const DOMAINS = ['어휘력', '사실적이해표현', '추론적이해표현', '비판적이해표현', '감상적_창의적이해표현'];
+
+        const GRADE_STANDARDS = {
+            '초1(2회)': [87, 71, 62, 48, 32, 27, 20, 13, 12],
+            '초2(2회)': [91, 83, 73, 66, 51, 43, 34, 23, 22],
+            '초3(3회)': [86, 76, 67, 61, 49, 40, 32, 23, 22],
+            '초4(3회)': [88, 79, 71, 62, 56, 47, 33, 20, 19],
+            '초5(2회)': [90, 79, 71, 64, 52, 43, 34, 25, 24],
+            '초6(2회)': [87, 77, 72, 63, 56, 50, 42, 35, 34],
+            '중1(2회)': [91, 82, 71, 66, 46, 39, 32, 27, 27]
+        };
+
+        window.onload = () => {
+            const savedKey = localStorage.getItem('readitude_gemini_key');
+            if(savedKey) document.getElementById('api-key').value = savedKey;
+        };
+
+        function showStatus(msg, type = 'info') {
+            const toast = document.getElementById('status-toast');
+            toast.innerText = msg;
+            toast.style.background = type === 'error' ? '#ef4444' : '#334155';
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 5000);
+        }
+
+        function switchTab(tab) {
+            document.getElementById('view-grading').classList.toggle('hidden', tab !== 'grading');
+            document.getElementById('view-reports').classList.toggle('hidden', tab !== 'reports');
+            document.getElementById('tab-grading').classList.toggle('active', tab === 'grading');
+            document.getElementById('tab-reports').classList.toggle('active', tab === 'reports');
+        }
+
+        document.getElementById('master-file').onchange = (e) => {
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                try {
+                    const workbook = XLSX.read(evt.target.result, {type:'binary'});
+                    const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+                    masterKeys = {};
+                    data.forEach(row => {
+                        const grade = String(row['학년']).trim();
+                        const round = String(row['회차']).trim();
+                        const key = `${grade}-${round}`;
+                        if(!masterKeys[key]) masterKeys[key] = { items: {}, domainMax: {} };
+                        masterKeys[key].items[String(row['문항']).trim()] = { ans: String(row['정답']).trim(), pt: Number(row['배점']), domain: String(row['영역']).trim() };
+                        masterKeys[key].domainMax[row['영역']] = (masterKeys[key].domainMax[row['영역']] || 0) + Number(row['배점']);
+                    });
+                    document.getElementById('master-status').innerText = `✅ 정답지 로드 완료 (${Object.keys(masterKeys).length}세트)`;
+                    checkReady();
+                } catch(err) {
+                    showStatus("엑셀 파싱 중 오류가 발생했습니다.", "error");
+                }
+            };
+            reader.readAsBinaryString(file);
+        };
+
+        document.getElementById('omr-files').onchange = (e) => {
+            pendingFiles = Array.from(e.target.files);
+            checkReady();
+        };
+
+        function checkReady() {
+            document.getElementById('start-btn').disabled = !(pendingFiles.length > 0 && Object.keys(masterKeys).length > 0);
+        }
+
+        async function callGeminiAPIWithRobustFallback(apiKey, payload) {
+            const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+            let lastError = null;
+
+            for (const model of models) {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+                try {
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (res.ok) return await res.json();
+                    const errData = await res.json();
+                    if (res.status === 404) continue;
+                    throw new Error(errData.error?.message || "Unknown error");
+                } catch (e) {
+                    lastError = e;
+                    continue; 
+                }
+            }
+            throw lastError || new Error("사용 가능한 엔드포인트를 찾지 못했습니다.");
+        }
+
+        // 🚨 채점 함수 분리 (수동 수정 시 재호출용)
+        function calculateScore(studentData) {
+            const groupKey = `${studentData.grade}-${studentData.session}`;
+            
+            // 🚨 보강: 정확한 매칭이 없으면 해당 학년의 첫 번째 회차를 찾음
+            let master = masterKeys[groupKey];
+            if (!master) {
+                const fallbackKey = Object.keys(masterKeys).find(k => k.startsWith(studentData.grade));
+                master = masterKeys[fallbackKey] || masterKeys[Object.keys(masterKeys)[0]];
+            }
+
+            let total = 0, domainScores = {};
+            if (master && master.items) {
+                Object.keys(master.items).forEach(q => {
+                    const studentAns = String(studentData.answers[q] || "").trim();
+                    const correctAns = String(master.items[q].ans).trim();
+                    if(studentAns === correctAns) {
+                        total += master.items[q].pt;
+                        const domain = master.items[q].domain;
+                        domainScores[domain] = (domainScores[domain] || 0) + master.items[q].pt;
+                    }
+                });
+            }
+            studentData.total = total;
+            studentData.domainScores = domainScores;
+            studentData.groupKey = groupKey;
+            return studentData;
+        }
+
+        document.getElementById('start-btn').onclick = async () => {
+            const apiKey = document.getElementById('api-key').value.trim();
+            if(!apiKey) return showStatus("API Key를 입력해 주세요.", "error");
+            localStorage.setItem('readitude_gemini_key', apiKey);
+            
+            document.getElementById('start-btn').disabled = true;
+            const container = document.getElementById('grading-results');
+            
+            for(let i=0; i<pendingFiles.length; i++) {
+                const file = pendingFiles[i];
+                const row = document.createElement('tr');
+                row.id = `row-${results.length}`;
+                row.innerHTML = `<td class="px-6 py-4 font-bold text-slate-400 italic animate-pulse">판독 중...</td><td colspan="3"></td>`;
+                container.prepend(row);
+
+                try {
+                    const base64 = await fileToBase64(file);
+                    // 🚨 프롬프트 강화: 회차(Session) 마킹을 반드시 확인하도록 지시
+                    const prompt = "Please read this OMR sheet carefully. Extract Student Name(name), Grade(grade, ex:초1), Session(session, ex:2회), and each question's answer(answers: {q_num: value}) as JSON. If the session/round number is marked as '2', return '2회'. Return only valid JSON.";
+                    
+                    const payload = {
+                        contents: [{ parts: [{text: prompt}, {inlineData: {mimeType: "image/jpeg", data: base64}}] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    };
+
+                    const data = await callGeminiAPIWithRobustFallback(apiKey, payload);
+                    let aiData = JSON.parse(data.candidates[0].content.parts[0].text);
+                    
+                    // 초기 채점 수행
+                    aiData = calculateScore({ ...aiData, fileName: file.name });
+                    const resIdx = results.length;
+                    results.push(aiData);
+
+                    updateRowUI(row, aiData, resIdx);
+                    
+                } catch(e) {
+                    row.innerHTML = `<td colspan="4" class="px-6 py-4 text-rose-500 font-bold text-xs">실패: ${e.message}</td>`;
+                }
+                updateProgress(i + 1, pendingFiles.length);
+            }
+            document.getElementById('total-count').innerText = `${results.length} Students`;
+            document.getElementById('save-excel').classList.remove('hidden');
+            buildStudentList();
+            showStatus("일괄 채점이 완료되었습니다.");
+            document.getElementById('start-btn').disabled = false;
+        };
+
+        function updateRowUI(row, data, idx) {
+            row.innerHTML = `
+                <td class="px-6 py-4 font-black text-slate-800">${data.name}</td>
+                <td class="px-6 py-4 text-slate-500 font-bold editable-cell" onclick="editInfo(${idx})">
+                    ${data.grade} ${data.session || '<span class="text-rose-400">회차누락</span>'}
+                </td>
+                <td class="px-6 py-4">
+                    <div class="flex gap-1 flex-wrap overflow-hidden max-h-12">
+                        ${Object.entries(data.answers).slice(0, 10).map(([q,a])=>`<span class="bg-slate-100 px-1 rounded text-[9px]">${q}:${a}</span>`).join('')}...
+                    </div>
+                </td>
+                <td class="px-6 py-4 text-right font-black text-emerald-500 text-lg">${data.total}점</td>
+            `;
+        }
+
+        // 🚨 수동 수정 기능
+        window.editInfo = (idx) => {
+            const data = results[idx];
+            const newGrade = prompt("학년을 수정하세요 (예: 초1)", data.grade);
+            const newSession = prompt("회차를 수정하세요 (예: 2회)", data.session || "");
+            
+            if (newGrade && newSession) {
+                data.grade = newGrade;
+                data.session = newSession;
+                calculateScore(data); // 다시 채점
+                updateRowUI(document.getElementById(`row-${idx}`), data, idx);
+                buildStudentList();
+                showStatus("정보가 수정되어 재채점되었습니다.");
+            }
+        };
+
+        function updateProgress(cur, total) {
+            const p = Math.round((cur/total)*100);
+            document.getElementById('progress-bar').style.width = p + '%';
+            document.getElementById('progress-percent').innerText = p + '%';
+        }
+
+        function fileToBase64(file) {
+            return new Promise(r => {
+                const rd = new FileReader();
+                rd.onload = () => r(rd.result.split(',')[1]);
+                rd.readAsDataURL(file);
+            });
+        }
+
+        function buildStudentList() {
+            const list = document.getElementById('student-list');
+            list.innerHTML = results.map((r, i) => `
+                <button onclick="viewReport(${i})" class="w-full text-left p-4 bg-white border rounded-2xl hover:border-[#5bb3ac] transition-all group shadow-sm">
+                    <div class="font-black text-slate-800">${r.name} 학생</div>
+                    <div class="text-[10px] text-slate-400 uppercase mt-1">${r.grade} ${r.session} · ${r.total}점</div>
+                </button>
+            `).join('');
+        }
+
+        async function viewReport(idx) {
+            const s = results[idx];
+            document.getElementById('report-empty-msg').classList.add('hidden');
+            const content = document.getElementById('report-content');
+            content.classList.remove('hidden');
+            content.innerHTML = `<div class="flex flex-col items-center py-20 bg-white rounded-[3rem]"><div class="spinner mb-4"></div><p class="font-bold text-slate-400">분석 리포트 생성 중...</p></div>`;
+
+            const sameGroup = results.filter(r => r.groupKey === s.groupKey);
+            const stats = { avg: {}, max: {}, avgTotal: (sameGroup.reduce((a,b)=>a+b.total,0)/sameGroup.length).toFixed(1) };
+            DOMAINS.forEach(d => {
+                const vals = sameGroup.map(r => r.domainScores[d] || 0);
+                stats.avg[d] = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+                stats.max[d] = Math.max(...vals);
+            });
+            const grade = calcGrade(s);
+
+            const apiKey = document.getElementById('api-key').value;
+            const prompt = `문해력 전문 선생님의 시각으로 ${s.name} 학생(${s.total}점, ${grade}등급)의 결과 데이터를 분석하고 처방을 2문단으로 작성하세요. <책 읽는 거인> 홍보 문구도 끝에 포함하세요.`;
+            
+            let aiResponse = "";
+            try {
+                const data = await callGeminiAPIWithRobustFallback(apiKey, { contents: [{ parts: [{text: prompt}] }] });
+                aiResponse = data.candidates[0].content.parts[0].text;
+            } catch(e) { aiResponse = "분석 리포트 생성 오류 발생. 내용을 직접 입력해 주세요."; }
+
+            let paragraphs = aiResponse.split('\n\n').filter(p => p.trim());
+            let anaText = paragraphs[0] || aiResponse;
+            let preText = paragraphs.slice(1).join('\n\n') || "가정 연계 학습 내용을 입력하세요.";
+
+            content.innerHTML = `
+                <div class="report-page" id="pdf-p1">
+                    <div class="report-header">
+                        <div>
+                            <h1 class="text-4xl font-black">${s.name} 학생의</h1>
+                            <p class="text-xs tracking-widest uppercase opacity-70 mt-1">Literacy Assessment Report Pro</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[10px] font-bold opacity-60 uppercase mb-1">${s.grade} ${s.session}</div>
+                            <div class="text-6xl font-black">${s.total}<span class="text-xl opacity-50 ml-1">pts</span></div>
+                        </div>
+                    </div>
+                    <h2 class="section-title">상세 영역 성취도</h2>
+                    <table class="score-table">
+                        <thead><tr><th>분류</th>${DOMAINS.map(d=>`<th>${d.replace('표현','')}</th>`).join('')}<th>총점</th></tr></thead>
+                        <tbody>
+                            <tr><td>평균</td>${DOMAINS.map(d=>`<td>${stats.avg[d]}</td>`).join('')}<td>${stats.avgTotal}</td></tr>
+                            <tr class="row-highlight"><td>본인</td>${DOMAINS.map(d=>`<td>${s.domainScores[d]||0}</td>`).join('')}<td>${s.total}</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="grid grid-cols-2 gap-4 mt-8" id="mini-charts-grid"></div>
+                </div>
+                <div class="report-page" id="pdf-p2">
+                    <h2 class="section-title">종합 등급 분포</h2>
+                    <div class="grade-viz">
+                        ${Array.from({length:9}, (_,i)=>9-i).map(g => `<div class="grade-bar ${g===grade?'active':''}" style="height:${g*10+10}%"><span>${g}</span></div>`).join('')}
+                    </div>
+                    <h2 class="section-title">AI 전문가 종합 분석</h2>
+                    <div class="p-8 bg-slate-50 border-2 border-[#5bb3ac] rounded-[2.5rem] min-h-[400px]">
+                        <h4 class="font-black text-emerald-600 mb-2 uppercase text-xs">Performance Analysis</h4>
+                        <textarea class="w-full bg-transparent resize-none leading-relaxed text-sm h-40 outline-none" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${anaText}</textarea>
+                        <h4 class="font-black text-emerald-600 mt-8 mb-2 uppercase text-xs">Home Strategies</h4>
+                        <textarea class="w-full bg-transparent resize-none leading-relaxed text-sm h-52 outline-none" oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'">${preText}</textarea>
+                    </div>
+                </div>
+                <div class="report-page" id="pdf-p3">
+                    <h2 class="section-title">영역별 가정 내 가이드</h2>
+                    <div class="guide-grid mt-4">
+                        <div class="guide-box"><h4>어휘력 강화</h4><p class="text-[11px] text-slate-500">매일 단어 하나를 정해 일상 대화에서 사용해 보세요.</p></div>
+                        <div class="guide-box"><h4>사실적 독해</h4><p class="text-[11px] text-slate-500">육하원칙에 따라 3문장 요약 연습을 시켜주세요.</p></div>
+                        <div class="guide-box"><h4>추론적 사고</h4><p class="text-[11px] text-slate-500">'왜 그랬을까?'라는 질문을 자주 던져주세요.</p></div>
+                        <div class="guide-box"><h4>비판적 이해</h4><p class="text-[11px] text-slate-500">정보의 타당성을 따져보는 토론이 좋습니다.</p></div>
+                    </div>
+                </div>
+                <div class="flex justify-center pb-10">
+                    <button onclick="downloadPDF('${s.name}')" class="bg-slate-900 text-white px-12 py-4 rounded-full font-black shadow-2xl">PDF 저장</button>
+                </div>
+            `;
+
+            DOMAINS.forEach((d, i) => {
+                const canvasId = `mini-${i}`;
+                const grid = document.getElementById('mini-charts-grid');
+                const box = document.createElement('div');
+                box.className = "bg-white border rounded-2xl p-4";
+                box.innerHTML = `<h5 class="text-[10px] font-black text-slate-400 mb-2 uppercase">${d}</h5><canvas id="${canvasId}" height="70"></canvas>`;
+                grid.appendChild(box);
+                setTimeout(() => {
+                    new Chart(document.getElementById(canvasId), {
+                        type: 'bar',
+                        data: { labels: ['평균', '최고', '나'], datasets: [{ data: [stats.avg[d], stats.max[d], s.domainScores[d]||0], backgroundColor: ['#e2e8f0', '#94a3b8', '#5bb3ac'], borderRadius: 6 }] },
+                        options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { display: false } } } }
+                    });
+                }, 100);
+            });
+        }
+
+        function calcGrade(s) {
+            const key = `${s.grade}(${s.session})`;
+            const std = GRADE_STANDARDS[key] || [90, 80, 70, 60, 50, 40, 30, 20, 10];
+            for(let i=0; i<std.length; i++) if(s.total >= std[i]) return i+1;
+            return 9;
+        }
+
+        async function downloadPDF(name) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const pages = ['pdf-p1', 'pdf-p2', 'pdf-p3'];
+            showStatus(`${name} PDF 생성 중...`);
+            for(let i=0; i<pages.length; i++) {
+                const canvas = await html2canvas(document.getElementById(pages[i]), { scale: 2 });
+                if(i > 0) doc.addPage();
+                doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+            }
+            doc.save(`${name}_리포트.pdf`);
+            showStatus("저장 완료!");
+        }
+
+        document.getElementById('save-excel').onclick = () => {
+            const ws = XLSX.utils.json_to_sheet(results.map(r => ({ "이름": r.name, "학년": r.grade, "회차": r.session, "총점": r.total, ...r.answers })));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Results");
+            XLSX.writeFile(wb, "채점결과.xlsx");
+        };
+    </script>
+</body>
+</html>
